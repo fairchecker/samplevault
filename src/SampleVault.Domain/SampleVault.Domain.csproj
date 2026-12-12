@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>SampleVault.Domain</RootNamespace>
+    <AssemblyName>SampleVault.Domain</AssemblyName>
+  </PropertyGroup>
+</Project>

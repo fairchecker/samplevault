@@ -1,0 +1,38 @@
+## Ignore Visual Studio / .NET / Rider / VS Code temporary files
+bin/
+obj/
+out/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+.vs/
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# Test / Coverage results
+TestResults/
+coverage/
+*.trx
+*.coverage
+*.coveragexml
+
+# NuGet
+*.nupkg
+*.snupkg
+project.lock.json
+project.fragment.lock.json
+artifacts/
+
+# Local secrets & runtime data
+appsettings.Local.json
+.env
+.env.local
+samples/
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
