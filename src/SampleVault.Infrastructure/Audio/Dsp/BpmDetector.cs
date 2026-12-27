@@ -126,6 +126,33 @@ public sealed class BpmDetector : IBpmDetector
             return null;
         }
 
+        // Post-selection octave check: if bestLag is a half-time alias (< 95 BPM) and halfLag
+        // (2x BPM, <= 185 BPM) exhibits strong autocorrelation, promote to the true beat period.
+        var initialBpm = 60.0 * onsetRate / bestLag;
+        if (initialBpm < 95.0 && initialBpm * 2.0 <= 185.0)
+        {
+            var halfLag = bestLag / 2;
+            if (halfLag >= minLag)
+            {
+                var bestHalfLag = halfLag;
+                var bestHalfAc = ac[halfLag];
+                for (var cand = Math.Max(minLag, halfLag - 1); cand <= Math.Min(maxLag, halfLag + 1); cand++)
+                {
+                    if (ac[cand] > bestHalfAc)
+                    {
+                        bestHalfAc = ac[cand];
+                        bestHalfLag = cand;
+                    }
+                }
+
+                if (bestHalfAc >= 0.70 * ac[bestLag])
+                {
+                    bestLag = bestHalfLag;
+                    bestScore = scores[bestHalfLag];
+                }
+            }
+        }
+
         // Parabolic interpolation on raw autocorrelation around bestLag for sub-frame precision
         var refinedLag = (double)bestLag;
         if (bestLag > minLag && bestLag < maxLag)
@@ -213,15 +240,31 @@ public sealed class BpmDetector : IBpmDetector
             }
         }
 
-        if (maxVal > 1e-9)
+        // Apply gentle 3-tap smoothing so sub-frame onset periods align cleanly in autocorrelation
+        var smoothed = new double[frameCount];
+        var smoothedMax = 0.0;
+
+        for (var i = 0; i < frameCount; i++)
         {
-            for (var i = 0; i < frameCount; i++)
+            var prev = i > 0 ? normalized[i - 1] : 0.0;
+            var next = i + 1 < frameCount ? normalized[i + 1] : 0.0;
+            var s = 0.25 * prev + 0.50 * normalized[i] + 0.25 * next;
+            smoothed[i] = s;
+            if (s > smoothedMax)
             {
-                normalized[i] /= maxVal;
+                smoothedMax = s;
             }
         }
 
-        return normalized;
+        if (smoothedMax > 1e-9)
+        {
+            for (var i = 0; i < frameCount; i++)
+            {
+                smoothed[i] /= smoothedMax;
+            }
+        }
+
+        return smoothed;
     }
 
     private static double[] ComputeNormalizedAutocorrelation(double[] envelope, int maxLag)
