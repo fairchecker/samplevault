@@ -1,0 +1,68 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: samplevault-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: samplevault
+      POSTGRES_USER: samplevault
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-samplevault}
+    command:
+      - "postgres"
+      - "-c"
+      - "shared_buffers=256MB"
+      - "-c"
+      - "effective_cache_size=768MB"
+      - "-c"
+      - "work_mem=16MB"
+      - "-c"
+      - "max_connections=100"
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - samplevault_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U samplevault -d samplevault"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: samplevault-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${API_PORT:-8080}:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=samplevault;Username=samplevault;Password=${POSTGRES_PASSWORD:-samplevault}"
+      Database__AutoMigrate: "true"
+      # Switch between Lz4 (maximum decompression speed) and Zstd (higher ratio on WAV)
+      Compression__DefaultAlgorithm: ${COMPRESSION_CODEC:-Lz4}
+      Compression__Lz4FastMode: "true"
+      Compression__ZstdLevel: "3"
+      # Parallel background audio processing workers
+      AudioProcessing__Enabled: "true"
+      AudioProcessing__MaxDegreeOfParallelism: ${PROCESSING_WORKERS:-4}
+      AudioProcessing__WaveformBuckets: "256"
+      AudioProcessing__PreferBuiltInWavDecoder: "true"
+      # Automatic folder scanner watching mounted host directory
+      FolderScanner__Enabled: "true"
+      FolderScanner__PollIntervalSeconds: "30"
+      FolderScanner__EnableFileSystemWatcher: "true"
+      FolderScanner__SeedFolders__0__Name: "Docker Intake"
+      FolderScanner__SeedFolders__0__Path: "/data/samples"
+      FolderScanner__SeedFolders__0__IncludeSubdirectories: "true"
+      FolderScanner__SeedFolders__0__IsEnabled: "true"
+      FolderScanner__SeedFolders__0__DefaultTags__0: "intake"
+      OpenApi__Enabled: "true"
+    volumes:
+      - ./samples:/data/samples:ro
+
+volumes:
+  samplevault_pgdata:
